@@ -491,6 +491,7 @@ def test_new_people_start_on_kanban_grouped_by_state():
 
 @pytest.mark.unit
 def test_manual_order_migration_keeps_choices_and_breaks_ties():
+    import importlib
     from types import SimpleNamespace
 
     migration = importlib.import_module("plane.messaging.migrations.0003_manual_order_default")
