@@ -51,7 +51,7 @@ def get_default_props():
         },
         "display_filters": {
             "group_by": "state",  # Labi modification: Kanban is the default layout
-            "order_by": "-created_at",
+            "order_by": "sort_order",  # Labi modification: manual order (drag to prioritize)
             "type": None,
             "sub_issue": True,
             "show_empty_groups": True,

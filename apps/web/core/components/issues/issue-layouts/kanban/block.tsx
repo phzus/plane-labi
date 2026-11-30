@@ -19,21 +19,26 @@ import { Tooltip } from "@plane/propel/tooltip";
 import type { TIssue, IIssueDisplayProperties, IIssueMap } from "@plane/types";
 import { EIssueServiceType } from "@plane/types";
 // ui
-import { ControlLink, DropIndicator } from "@plane/ui";
+import { ControlLink } from "@plane/ui";
 import { cn, generateWorkItemLink } from "@plane/utils";
 // components
+import { MultipleSelectEntityAction } from "@/components/core/multiple-select";
 import RenderIfVisible from "@/components/core/render-if-visible-HOC";
 import { HIGHLIGHT_CLASS, getIssueBlockId } from "@/components/issues/issue-layouts/utils";
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useKanbanView } from "@/hooks/store/use-kanban-view";
+import { useMultipleSelectStore } from "@/hooks/store/use-multiple-select-store";
 import { useProject } from "@/hooks/store/use-project";
 import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-redirection";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // local components
 import type { TRenderQuickActions } from "../list/list-view-types";
+import { DropSlot, nextDropSlot } from "../drop-slot";
+import type { TDropEdge, TDropSlot } from "../drop-slot";
 import { IssueProperties } from "../properties/all-properties";
+import { kanbanSelectionGroup, useKanbanSelection } from "./labi-selection";
 
 interface IssueBlockProps {
   issueId: string;
@@ -50,6 +55,7 @@ interface IssueBlockProps {
   scrollableContainerRef?: MutableRefObject<HTMLDivElement | null>;
   shouldRenderByDefault?: boolean;
   isEpic?: boolean;
+  isLastChild?: boolean;
 }
 
 interface IssueDetailsBlockProps {
@@ -154,9 +160,11 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
     scrollableContainerRef,
     shouldRenderByDefault,
     isEpic = false,
+    isLastChild = false,
   } = props;
 
   const cardRef = useRef<HTMLAnchorElement | null>(null);
+  const blockRef = useRef<HTMLDivElement | null>(null);
   // router
   const { workspaceSlug: routerWorkspaceSlug } = useParams();
   const workspaceSlug = routerWorkspaceSlug?.toString();
@@ -173,12 +181,20 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
 
   const { setIsDragging: setIsKanbanDragging } = useKanbanView();
 
-  const [isDraggingOverBlock, setIsDraggingOverBlock] = useState(false);
+  const [dropSlot, setDropSlot] = useState<TDropSlot>(null);
   const [isCurrentBlockDragging, setIsCurrentBlockDragging] = useState(false);
+  // set after the browser captured the drag image, so only the card left behind is dimmed
+  const [isLifted, setIsLifted] = useState(false);
 
   const canEditIssueProperties = canEditProperties(issue?.project_id ?? undefined);
 
   const isDragAllowed = canDragIssuesInCurrentGrouping && !issue?.tempId && canEditIssueProperties;
+  // Labi modification: multi-select (checkbox, Shift+click, box selection; see labi-selection.tsx)
+  const selection = useKanbanSelection();
+  const { isSelectionActive } = useMultipleSelectStore();
+  const selectionGroup = kanbanSelectionGroup(groupId, subGroupId);
+  const canSelect = !!selection && !selection.isSelectionDisabled && canEditIssueProperties && !issue?.tempId;
+  const isSelected = canSelect && selection.getIsEntitySelected(issueId);
   const projectIdentifier = getProjectIdentifierById(issue?.project_id);
 
   const workItemLink = generateWorkItemLink({
@@ -199,8 +215,16 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
   // as a DropTarget for other issues being dragged to get the location of drop
   useEffect(() => {
     const element = cardRef.current;
+    const block = blockRef.current;
 
-    if (!element) return;
+    if (!element || !block) return;
+
+    // Labi modification: the whole block (card + its gap) is the drop target, so opening the gap never
+    // moves the pointer off the target; the edge is measured on the card itself for the same reason.
+    const edgeFor = (clientY: number): TDropEdge => {
+      const rect = element.getBoundingClientRect();
+      return isLastChild && clientY > rect.top + rect.height / 2 ? "bottom" : "top";
+    };
 
     return combine(
       draggable({
@@ -210,37 +234,40 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
         getInitialData: () => ({ id: issue?.id, type: "ISSUE" }),
         onDragStart: () => {
           setIsCurrentBlockDragging(true);
+          setIsLifted(true);
           setIsKanbanDragging(true);
         },
         onDrop: () => {
           setIsKanbanDragging(false);
           setIsCurrentBlockDragging(false);
+          setIsLifted(false);
         },
       }),
       dropTargetForElements({
-        element,
-        canDrop: ({ source }) => source?.data?.id !== issue?.id && canDropOverIssue,
-        getData: () => ({ id: issue?.id, type: "ISSUE" }),
-        onDragEnter: () => {
-          setIsDraggingOverBlock(true);
+        element: block,
+        // over itself counts as "same place", so dropping a card back where it was does nothing
+        canDrop: () => canDropOverIssue,
+        getData: ({ input }) => ({ id: issue?.id, type: "ISSUE", edge: edgeFor(input.clientY) }),
+        onDrag: ({ self, source }) => {
+          const next: TDropSlot =
+            source.data?.id === issue?.id
+              ? null
+              : { edge: self.data.edge as TDropEdge, height: source.element.getBoundingClientRect().height };
+          setDropSlot((current) => nextDropSlot(current, next));
         },
-        onDragLeave: () => {
-          setIsDraggingOverBlock(false);
-        },
-        onDrop: () => {
-          setIsDraggingOverBlock(false);
-        },
+        onDragLeave: () => setDropSlot(null),
+        onDrop: () => setDropSlot(null),
       })
     );
     // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
-  }, [cardRef?.current, issue?.id, isDragAllowed, canDropOverIssue, setIsCurrentBlockDragging, setIsDraggingOverBlock]);
+  }, [cardRef?.current, issue?.id, isDragAllowed, canDropOverIssue, isLastChild, setIsCurrentBlockDragging]);
 
   if (!issue) return null;
 
   return (
     <>
-      <DropIndicator isVisible={!isCurrentBlockDragging && isDraggingOverBlock} />
       <div
+        ref={blockRef}
         id={`issue-${issueId}`}
         // make Z-index higher at the beginning of drag, to have a issue drag image of issue block without any overlaps
         className={cn("group/kanban-block relative mb-2", { "z-[1]": isCurrentBlockDragging })}
@@ -257,19 +284,48 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
           }
         }}
       >
+        <DropSlot edge="top" gap={8} height={dropSlot?.edge === "top" ? dropSlot.height : 0} />
         <ControlLink
           id={getIssueBlockId(issueId, groupId, subGroupId)}
           href={workItemLink}
           ref={cardRef}
+          data-labi-select-id={canSelect ? issueId : undefined}
+          data-labi-select-group={selectionGroup}
+          aria-selected={canSelect ? isSelected : undefined}
           className={cn(
-            "block w-full rounded-lg border border-subtle bg-layer-2 p-3 text-13 shadow-raised-100 outline-[0.5px] outline-transparent transition-all hover:border-strong hover:shadow-raised-200",
+            "relative block w-full rounded-lg border border-subtle bg-layer-2 p-3 text-13 shadow-raised-100 outline-[0.5px] outline-transparent transition-all hover:border-strong hover:shadow-raised-200",
             { "hover:cursor-pointer": isDragAllowed },
             { "border border-accent-strong hover:border-accent-strong": getIsIssuePeeked(issue.id) },
-            { "z-[100] bg-layer-1": isCurrentBlockDragging }
+            { "z-[100] bg-layer-1": isCurrentBlockDragging },
+            { "opacity-40": isLifted },
+            {
+              "border-accent-strong bg-accent-primary/5 ring-1 ring-accent-strong hover:border-accent-strong":
+                isSelected,
+            }
           )}
-          onClick={() => handleIssuePeekOverview(issue)}
+          onClick={(event) => {
+            if (canSelect && event.shiftKey) return selection.handleEntityClick(event, issueId, selectionGroup);
+            handleIssuePeekOverview(issue);
+          }}
           disabled={!!issue?.tempId}
         >
+          {canSelect && (
+            // oxlint-disable-next-line jsx_a11y/click-events-have-key-events oxlint-disable-next-line jsx_a11y/no-static-element-interactions
+            <span
+              className={cn(
+                "absolute -top-2 -left-2 z-[2] grid size-6 place-items-center rounded-full border border-subtle bg-surface-1 shadow-raised-100 transition-opacity duration-150",
+                isSelectionActive || isSelected
+                  ? "opacity-100"
+                  : "opacity-0 group-hover/kanban-block:opacity-100 focus-within:opacity-100"
+              )}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+            >
+              <MultipleSelectEntityAction groupId={selectionGroup} id={issueId} selectionHelpers={selection} />
+            </span>
+          )}
           <RenderIfVisible
             classNames="space-y-2"
             root={scrollableContainerRef}
@@ -289,6 +345,7 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
             />
           </RenderIfVisible>
         </ControlLink>
+        {isLastChild && <DropSlot edge="bottom" gap={8} height={dropSlot?.edge === "bottom" ? dropSlot.height : 0} />}
       </div>
     </>
   );

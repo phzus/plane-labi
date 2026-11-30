@@ -12,13 +12,16 @@ import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-sc
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 import { EIssueFilterType, EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
-import type { EIssuesStoreType } from "@plane/types";
+import type { EIssuesStoreType, TGroupedIssues, TSubGroupedIssues } from "@plane/types";
 import { EIssueServiceType, EIssueLayoutTypes } from "@plane/types";
 //hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useKanbanView } from "@/hooks/store/use-kanban-view";
 import { useUserPermissions } from "@/hooks/store/user";
+import { MultipleSelectGroup } from "@/components/core/multiple-select";
+import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
+import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 import { useGroupIssuesDragNDrop } from "@/hooks/use-group-dragndrop";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import { useIssuesActions } from "@/hooks/use-issues-actions";
@@ -29,8 +32,9 @@ import { DeleteIssueModal } from "../../delete-issue-modal";
 import { IssueLayoutHOC } from "../issue-layout-HOC";
 import type { IQuickActionProps, TRenderQuickActions } from "../list/list-view-types";
 //components
-import { getSourceFromDropPayload } from "../utils";
+import { getSourceFromDropPayload, isSubGrouped } from "../utils";
 import { KanBan } from "./default";
+import { KanbanSelectionContext, LassoLayer, kanbanSelectionGroup } from "./labi-selection";
 import { KanBanSwimLanes } from "./swimlanes";
 
 export type KanbanStoreType =
@@ -105,7 +109,7 @@ export const BaseKanBanRoot = observer(function BaseKanBanRoot(props: IBaseKanBa
         fetchNextIssues(groupId, subgroupId);
       }
     },
-    [fetchNextIssues]
+    [fetchNextIssues, issues]
   );
 
   const groupedIssueIds = issues?.groupedIssueIds;
@@ -129,10 +133,24 @@ export const BaseKanBanRoot = observer(function BaseKanBanRoot(props: IBaseKanBa
 
   const handleOnDrop = useGroupIssuesDragNDrop(storeType, orderBy, group_by, sub_group_by);
 
+  // Labi modification: multi-select on the board (see labi-selection.tsx)
+  const isSelectionEnabled = useBulkOperationStatus() && !isEpic;
+  const selectionEntities: Record<string, string[]> = {};
+  if (groupedIssueIds && isSubGrouped(groupedIssueIds as TGroupedIssues)) {
+    for (const [groupId, lanes] of Object.entries(groupedIssueIds as TSubGroupedIssues))
+      for (const [subGroupId, ids] of Object.entries(lanes ?? {}))
+        selectionEntities[kanbanSelectionGroup(groupId, subGroupId)] = ids ?? [];
+  } else {
+    for (const [groupId, ids] of Object.entries((groupedIssueIds ?? {}) as TGroupedIssues))
+      selectionEntities[groupId] = Array.isArray(ids) ? ids : [];
+  }
+
   const canEditProperties = useCallback(
-    (projectId: string | undefined) => {
+    (issueProjectId: string | undefined) => {
       const isEditingAllowedBasedOnProject =
-        canEditPropertiesBasedOnProject && projectId ? canEditPropertiesBasedOnProject(projectId) : isEditingAllowed;
+        canEditPropertiesBasedOnProject && issueProjectId
+          ? canEditPropertiesBasedOnProject(issueProjectId)
+          : isEditingAllowed;
 
       return enableInlineEditing && isEditingAllowedBasedOnProject;
     },
@@ -260,38 +278,50 @@ export const BaseKanBanRoot = observer(function BaseKanBanRoot(props: IBaseKanBa
         </div>
       </div>
       <IssueLayoutHOC layout={EIssueLayoutTypes.KANBAN}>
-        <div
-          className={`horizontal-scrollbar relative flex scrollbar-lg h-full w-full bg-surface-2 ${sub_group_by ? "vertical-scrollbar overflow-y-auto" : "overflow-x-auto overflow-y-hidden"}`}
-          ref={scrollableContainerRef}
+        <MultipleSelectGroup
+          containerRef={scrollableContainerRef}
+          entities={selectionEntities}
+          disabled={!isSelectionEnabled}
         >
-          <div className="relative h-full w-max min-w-full bg-surface-2">
-            <div className="h-full w-max">
-              <KanBanView
-                issuesMap={issueMap}
-                groupedIssueIds={groupedIssueIds ?? {}}
-                getGroupIssueCount={issues.getGroupIssueCount}
-                displayProperties={displayProperties}
-                sub_group_by={sub_group_by}
-                group_by={group_by}
-                orderBy={orderBy}
-                updateIssue={updateIssue}
-                quickActions={renderQuickActions}
-                handleCollapsedGroups={handleCollapsedGroups}
-                collapsedGroups={collapsedGroups}
-                enableQuickIssueCreate={enableQuickAdd}
-                showEmptyGroup={userDisplayFilters?.show_empty_groups ?? true}
-                quickAddCallback={quickAddIssue}
-                disableIssueCreation={!enableIssueCreation || !isEditingAllowed || isCompletedCycle}
-                canEditProperties={canEditProperties}
-                addIssuesToView={addIssuesToView}
-                scrollableContainerRef={scrollableContainerRef}
-                handleOnDrop={handleOnDrop}
-                loadMoreIssues={fetchMoreIssues}
-                isEpic={isEpic}
-              />
-            </div>
-          </div>
-        </div>
+          {(selectionHelpers) => (
+            <KanbanSelectionContext.Provider value={selectionHelpers}>
+              <div
+                className={`horizontal-scrollbar relative flex scrollbar-lg h-full w-full bg-surface-2 ${sub_group_by ? "vertical-scrollbar overflow-y-auto" : "overflow-x-auto overflow-y-hidden"}`}
+                ref={scrollableContainerRef}
+              >
+                <div className="relative h-full w-max min-w-full bg-surface-2">
+                  <div className="h-full w-max">
+                    <KanBanView
+                      issuesMap={issueMap}
+                      groupedIssueIds={groupedIssueIds ?? {}}
+                      getGroupIssueCount={issues.getGroupIssueCount}
+                      displayProperties={displayProperties}
+                      sub_group_by={sub_group_by}
+                      group_by={group_by}
+                      orderBy={orderBy}
+                      updateIssue={updateIssue}
+                      quickActions={renderQuickActions}
+                      handleCollapsedGroups={handleCollapsedGroups}
+                      collapsedGroups={collapsedGroups}
+                      enableQuickIssueCreate={enableQuickAdd}
+                      showEmptyGroup={userDisplayFilters?.show_empty_groups ?? true}
+                      quickAddCallback={quickAddIssue}
+                      disableIssueCreation={!enableIssueCreation || !isEditingAllowed || isCompletedCycle}
+                      canEditProperties={canEditProperties}
+                      addIssuesToView={addIssuesToView}
+                      scrollableContainerRef={scrollableContainerRef}
+                      handleOnDrop={handleOnDrop}
+                      loadMoreIssues={fetchMoreIssues}
+                      isEpic={isEpic}
+                    />
+                  </div>
+                </div>
+              </div>
+              <LassoLayer containerRef={scrollableContainerRef} enabled={isSelectionEnabled} />
+              <IssueBulkOperationsRoot selectionHelpers={selectionHelpers} />
+            </KanbanSelectionContext.Provider>
+          )}
+        </MultipleSelectGroup>
       </IssueLayoutHOC>
     </>
   );

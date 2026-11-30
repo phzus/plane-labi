@@ -22,5 +22,6 @@ export default defineConfig({
     // Logins type throwaway passwords: no trace there, so nothing sensitive lands in the artifacts.
     { name: "login", testMatch: /login\.setup\.ts/, use: { trace: "off" } },
     { name: "chat", testMatch: /chat\.spec\.ts/, dependencies: ["login"] },
+    { name: "board", testMatch: /board\.spec\.ts/, dependencies: ["login"] },
   ],
 });

@@ -185,7 +185,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
             "border-strong-1": isIssueActive,
             "last:border-b-transparent": !getIsIssuePeeked(issue.id) && !isIssueActive,
             "bg-accent-primary/5 hover:bg-accent-primary/10": isIssueSelected,
-            "bg-layer-1": isCurrentBlockDragging,
+            "bg-layer-1 opacity-40": isCurrentBlockDragging, // Labi modification: dim the row left behind
             "md:flex-row md:items-center": isSidebarCollapsed,
             "lg:flex-row lg:items-center": !isSidebarCollapsed,
           }

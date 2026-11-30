@@ -71,6 +71,7 @@ export const KanbanIssueBlocksList = observer(function KanbanIssueBlocksList(pro
                 canEditProperties={canEditProperties}
                 scrollableContainerRef={scrollableContainerRef}
                 isEpic={isEpic}
+                isLastChild={index === issueIds.length - 1}
               />
             );
           })}

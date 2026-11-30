@@ -945,5 +945,14 @@
     "too_long": "Message is over {max} characters.",
     "no_access_title": "No access to messages",
     "no_access_body": "Messages are available to workspace admins and members."
+  },
+  "labi_bulk": {
+    "toolbar": "Actions for the selected work items",
+    "selected": "{count} selected",
+    "state": "Move to",
+    "assignee": "Assign to",
+    "clear": "Clear selection (Esc)",
+    "updated": "{count, plural, one{# work item updated} other{# work items updated}}",
+    "failed": "{count, plural, one{Could not update # work item} other{Could not update # work items}}"
   }
 }

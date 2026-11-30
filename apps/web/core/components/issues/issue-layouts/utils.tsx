@@ -446,7 +446,8 @@ export const getDestinationFromDropPayload = (payload: IPragmaticDropPayload): G
     subGroupId: destinationColumnData.subGroupId as string,
     columnId: destinationColumnData.columnId as string,
     id: destinationIssueData?.id as string | undefined,
-    canAddIssueBelow: extractedInstruction === "reorder-below",
+    // Labi modification: Kanban cards and list rows send the edge directly (see drop-slot.tsx)
+    canAddIssueBelow: extractedInstruction === "reorder-below" || destinationIssueData?.edge === "bottom",
   };
 };
 

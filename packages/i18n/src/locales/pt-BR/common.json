@@ -945,5 +945,14 @@
     "too_long": "A mensagem passou de {max} caracteres.",
     "no_access_title": "Sem acesso às mensagens",
     "no_access_body": "As mensagens estão disponíveis para administradores e membros do workspace."
+  },
+  "labi_bulk": {
+    "toolbar": "Ações para as tarefas selecionadas",
+    "selected": "{count, plural, one{# selecionada} other{# selecionadas}}",
+    "state": "Mover para",
+    "assignee": "Atribuir a",
+    "clear": "Limpar seleção (Esc)",
+    "updated": "{count, plural, one{# tarefa atualizada} other{# tarefas atualizadas}}",
+    "failed": "{count, plural, one{Não deu para atualizar # tarefa} other{Não deu para atualizar # tarefas}}"
   }
 }

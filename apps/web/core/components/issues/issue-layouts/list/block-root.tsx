@@ -8,7 +8,6 @@ import type { MutableRefObject } from "react";
 import React, { useEffect, useRef, useState } from "react";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
-import { attachInstruction, extractInstruction } from "@atlaskit/pragmatic-drag-and-drop-hitbox/tree-item";
 import { observer } from "mobx-react";
 // plane helpers
 import { useOutsideClickDetector } from "@plane/hooks";
@@ -16,7 +15,6 @@ import { useOutsideClickDetector } from "@plane/hooks";
 import type { IIssueDisplayProperties, TIssue, TIssueMap } from "@plane/types";
 import { EIssueServiceType } from "@plane/types";
 // components
-import { DropIndicator } from "@plane/ui";
 import RenderIfVisible from "@/components/core/render-if-visible-HOC";
 import { ListLoaderItemRow } from "@/components/ui/loader/layouts/list-layout-loader";
 // hooks
@@ -24,6 +22,8 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // types
+import { DropSlot, nextDropSlot } from "../drop-slot";
+import type { TDropEdge, TDropSlot } from "../drop-slot";
 import { HIGHLIGHT_CLASS, getIssueBlockId, isIssueNew } from "../utils";
 import { IssueBlock } from "./block";
 import type { TRenderQuickActions } from "./list-view-types";
@@ -70,10 +70,11 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
   } = props;
   // states
   const [isExpanded, setExpanded] = useState<boolean>(false);
-  const [instruction, setInstruction] = useState<"DRAG_OVER" | "DRAG_BELOW" | undefined>(undefined);
+  const [dropSlot, setDropSlot] = useState<TDropSlot>(null);
   const [isCurrentBlockDragging, setIsCurrentBlockDragging] = useState(false);
   // ref
   const issueBlockRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
   // hooks
   const { isMobile } = usePlatformOS();
   // store hooks
@@ -86,42 +87,31 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
 
     if (!blockElement) return;
 
+    // Labi modification: animated gap instead of a 2px line. The block (row + gap) is the target and the
+    // edge is measured on the row only, so opening the gap never flips the edge under the pointer.
+    const edgeFor = (clientY: number): TDropEdge => {
+      const rect = rowRef.current?.getBoundingClientRect();
+      return isLastChild && rect && clientY > rect.top + rect.height / 2 ? "bottom" : "top";
+    };
+
     return combine(
       dropTargetForElements({
         element: blockElement,
-        canDrop: ({ source }) => source?.data?.id !== issueId && !isSubIssue && canDropOverIssue,
-        getData: ({ input, element }) => {
-          const data = { id: issueId, type: "ISSUE" };
-
-          // attach instruction for last in list
-          return attachInstruction(data, {
-            input,
-            element,
-            currentLevel: 0,
-            indentPerLevel: 0,
-            mode: isLastChild ? "last-in-group" : "standard",
-          });
+        // over itself counts as "same place", so dropping a row back where it was does nothing
+        canDrop: () => !isSubIssue && canDropOverIssue,
+        getData: ({ input }) => ({ id: issueId, type: "ISSUE", edge: edgeFor(input.clientY) }),
+        onDrag: ({ self, source }) => {
+          const next: TDropSlot =
+            source.data?.id === issueId
+              ? null
+              : { edge: self.data.edge as TDropEdge, height: source.element.getBoundingClientRect().height };
+          setDropSlot((current) => nextDropSlot(current, next));
         },
-        onDrag: ({ self }) => {
-          const extractedInstruction = extractInstruction(self?.data)?.type;
-          // check if the highlight is to be shown above or below
-          setInstruction(
-            extractedInstruction
-              ? extractedInstruction === "reorder-below" && isLastChild
-                ? "DRAG_BELOW"
-                : "DRAG_OVER"
-              : undefined
-          );
-        },
-        onDragLeave: () => {
-          setInstruction(undefined);
-        },
-        onDrop: () => {
-          setInstruction(undefined);
-        },
+        onDragLeave: () => setDropSlot(null),
+        onDrop: () => setDropSlot(null),
       })
     );
-  }, [issueId, isLastChild, issueBlockRef, isSubIssue, canDropOverIssue, setInstruction]);
+  }, [issueId, isLastChild, issueBlockRef, isSubIssue, canDropOverIssue]);
 
   useOutsideClickDetector(issueBlockRef, () => {
     issueBlockRef?.current?.classList?.remove(HIGHLIGHT_CLASS);
@@ -132,35 +122,39 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
   const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
   return (
     <div className="relative" ref={issueBlockRef} id={getIssueBlockId(issueId, groupId)}>
-      <DropIndicator classNames={"absolute top-0 z-[2]"} isVisible={instruction === "DRAG_OVER"} />
-      <RenderIfVisible
-        key={`${issueId}`}
-        root={containerRef}
-        classNames={`relative ${isLastChild && !isExpanded ? "" : "border-b border-b-subtle"}`}
-        verticalOffset={100}
-        defaultValue={shouldRenderByDefault || (issuesMap[issueId] ? isIssueNew(issuesMap[issueId]) : false)}
-        placeholderChildren={<ListLoaderItemRow shouldAnimate={false} renderForPlaceHolder defaultPropertyCount={4} />}
-        shouldRecordHeights={isMobile}
-      >
-        <IssueBlock
-          issueId={issueId}
-          issuesMap={issuesMap}
-          groupId={groupId}
-          updateIssue={updateIssue}
-          quickActions={quickActions}
-          canEditProperties={canEditProperties}
-          displayProperties={displayProperties}
-          isExpanded={isExpanded}
-          setExpanded={setExpanded}
-          nestingLevel={nestingLevel}
-          spacingLeft={spacingLeft}
-          selectionHelpers={selectionHelpers}
-          canDrag={!isSubIssue && isDragAllowed}
-          isCurrentBlockDragging={isParentIssueBeingDragged || isCurrentBlockDragging}
-          setIsCurrentBlockDragging={setIsCurrentBlockDragging}
-          isEpic={isEpic}
-        />
-      </RenderIfVisible>
+      <DropSlot edge="top" height={dropSlot?.edge === "top" ? dropSlot.height : 0} />
+      <div ref={rowRef}>
+        <RenderIfVisible
+          key={`${issueId}`}
+          root={containerRef}
+          classNames={`relative ${isLastChild && !isExpanded ? "" : "border-b border-b-subtle"}`}
+          verticalOffset={100}
+          defaultValue={shouldRenderByDefault || (issuesMap[issueId] ? isIssueNew(issuesMap[issueId]) : false)}
+          placeholderChildren={
+            <ListLoaderItemRow shouldAnimate={false} renderForPlaceHolder defaultPropertyCount={4} />
+          }
+          shouldRecordHeights={isMobile}
+        >
+          <IssueBlock
+            issueId={issueId}
+            issuesMap={issuesMap}
+            groupId={groupId}
+            updateIssue={updateIssue}
+            quickActions={quickActions}
+            canEditProperties={canEditProperties}
+            displayProperties={displayProperties}
+            isExpanded={isExpanded}
+            setExpanded={setExpanded}
+            nestingLevel={nestingLevel}
+            spacingLeft={spacingLeft}
+            selectionHelpers={selectionHelpers}
+            canDrag={!isSubIssue && isDragAllowed}
+            isCurrentBlockDragging={isParentIssueBeingDragged || isCurrentBlockDragging}
+            setIsCurrentBlockDragging={setIsCurrentBlockDragging}
+            isEpic={isEpic}
+          />
+        </RenderIfVisible>
+      </div>
 
       {isExpanded &&
         !isEpic &&
@@ -184,7 +178,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
             shouldRenderByDefault={isExpanded}
           />
         ))}
-      {isLastChild && <DropIndicator classNames={"absolute z-[2]"} isVisible={instruction === "DRAG_BELOW"} />}
+      {isLastChild && <DropSlot edge="bottom" height={dropSlot?.edge === "bottom" ? dropSlot.height : 0} />}
     </div>
   );
 });

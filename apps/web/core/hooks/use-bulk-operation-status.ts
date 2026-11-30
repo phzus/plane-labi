@@ -4,4 +4,5 @@
  * See the LICENSE file for details.
  */
 
-export const useBulkOperationStatus = () => false;
+// Labi modification: bulk selection is on (actions in components/issues/bulk-operations/root.tsx)
+export const useBulkOperationStatus = () => true;

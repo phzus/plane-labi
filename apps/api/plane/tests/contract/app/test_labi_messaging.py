@@ -486,3 +486,20 @@ def test_new_people_start_on_kanban_grouped_by_state():
     defaults.append(project.get_default_props()["display_filters"])
     for filters in defaults:
         assert filters["layout"] == "kanban" and filters["group_by"] == "state"
+        assert filters["order_by"] == "sort_order"
+
+
+@pytest.mark.unit
+def test_manual_order_migration_keeps_choices_and_breaks_ties():
+    from types import SimpleNamespace
+
+    migration = importlib.import_module("plane.messaging.migrations.0003_manual_order_default")
+    assert migration.to_manual({"order_by": "-created_at", "layout": "kanban"}) == {
+        "order_by": "sort_order",
+        "layout": "kanban",
+    }
+    assert migration.to_manual({})["order_by"] == "sort_order"
+    assert migration.to_manual({"order_by": "-priority"}) is None
+
+    issues = [SimpleNamespace(project_id=p, sort_order=s) for p, s in (("a", 5), ("a", 5), ("a", 9), ("b", 1))]
+    assert [i.sort_order for i in migration.renumber(issues)] == [65535, 131070, 196605, 65535]
