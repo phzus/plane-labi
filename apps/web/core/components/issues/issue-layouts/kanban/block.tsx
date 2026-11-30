@@ -56,6 +56,8 @@ interface IssueBlockProps {
   shouldRenderByDefault?: boolean;
   isEpic?: boolean;
   isLastChild?: boolean;
+  /** Card right above this one in the column: dropping it here would not move it. */
+  previousIssueId?: string;
 }
 
 interface IssueDetailsBlockProps {
@@ -161,6 +163,7 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
     shouldRenderByDefault,
     isEpic = false,
     isLastChild = false,
+    previousIssueId,
   } = props;
 
   const cardRef = useRef<HTMLAnchorElement | null>(null);
@@ -249,18 +252,26 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
         canDrop: () => canDropOverIssue,
         getData: ({ input }) => ({ id: issue?.id, type: "ISSUE", edge: edgeFor(input.clientY) }),
         onDrag: ({ self, source }) => {
-          const next: TDropSlot =
-            source.data?.id === issue?.id
-              ? null
-              : { edge: self.data.edge as TDropEdge, height: source.element.getBoundingClientRect().height };
+          const edge = self.data.edge as TDropEdge;
+          // no gap where the card would land in the same place: over itself or right below itself
+          const isSamePlace = source.data?.id === issue?.id || (edge === "top" && source.data?.id === previousIssueId);
+          const next: TDropSlot = isSamePlace ? null : { edge, height: source.element.getBoundingClientRect().height };
           setDropSlot((current) => nextDropSlot(current, next));
         },
         onDragLeave: () => setDropSlot(null),
         onDrop: () => setDropSlot(null),
       })
     );
+  }, [
     // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
-  }, [cardRef?.current, issue?.id, isDragAllowed, canDropOverIssue, isLastChild, setIsCurrentBlockDragging]);
+    cardRef?.current,
+    issue?.id,
+    isDragAllowed,
+    canDropOverIssue,
+    isLastChild,
+    previousIssueId,
+    setIsCurrentBlockDragging,
+  ]);
 
   if (!issue) return null;
 

@@ -44,6 +44,8 @@ type Props = {
   canDropOverIssue: boolean;
   isParentIssueBeingDragged?: boolean;
   isLastChild?: boolean;
+  /** Row right above this one in the group: dropping it here would not move it. */
+  previousIssueId?: string;
   shouldRenderByDefault?: boolean;
   isEpic?: boolean;
 };
@@ -64,6 +66,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
     canDropOverIssue,
     isParentIssueBeingDragged = false,
     isLastChild = false,
+    previousIssueId,
     selectionHelpers,
     shouldRenderByDefault,
     isEpic = false,
@@ -101,17 +104,17 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
         canDrop: () => !isSubIssue && canDropOverIssue,
         getData: ({ input }) => ({ id: issueId, type: "ISSUE", edge: edgeFor(input.clientY) }),
         onDrag: ({ self, source }) => {
-          const next: TDropSlot =
-            source.data?.id === issueId
-              ? null
-              : { edge: self.data.edge as TDropEdge, height: source.element.getBoundingClientRect().height };
+          const edge = self.data.edge as TDropEdge;
+          // no gap where the row would land in the same place: over itself or right below itself
+          const isSamePlace = source.data?.id === issueId || (edge === "top" && source.data?.id === previousIssueId);
+          const next: TDropSlot = isSamePlace ? null : { edge, height: source.element.getBoundingClientRect().height };
           setDropSlot((current) => nextDropSlot(current, next));
         },
         onDragLeave: () => setDropSlot(null),
         onDrop: () => setDropSlot(null),
       })
     );
-  }, [issueId, isLastChild, issueBlockRef, isSubIssue, canDropOverIssue]);
+  }, [issueId, isLastChild, previousIssueId, issueBlockRef, isSubIssue, canDropOverIssue]);
 
   useOutsideClickDetector(issueBlockRef, () => {
     issueBlockRef?.current?.classList?.remove(HIGHLIGHT_CLASS);

@@ -63,6 +63,7 @@ export function IssueBlocksList(props: Props) {
             selectionHelpers={selectionHelpers}
             groupId={groupId}
             isLastChild={index === issueIds.length - 1}
+            previousIssueId={issueIds[index - 1]}
             isDragAllowed={isDragAllowed}
             canDropOverIssue={canDropOverIssue}
             isEpic={isEpic}

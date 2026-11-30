@@ -98,7 +98,18 @@ test("Quadro: ordem manual por padrão, espaço animado mostra onde cai e a orde
     .poll(() => order(todo, "a[data-labi-select-id]"))
     .toEqual(["Tarefa D", "Tarefa B", "Tarefa C", "Tarefa A"]);
   const self = (await card(todo, "Tarefa B").boundingBox())!;
-  await drag(ana, card(todo, "Tarefa B"), { x: self.x + self.width / 2, y: self.y + self.height / 2 + 4 });
+  await drag(ana, card(todo, "Tarefa B"), { x: self.x + self.width / 2, y: self.y + self.height / 2 + 4 }, async () => {
+    await ana.waitForTimeout(250);
+    await expect(openSlot(ana), "sem espaço sobre o próprio cartão").toHaveCount(0);
+  });
+  await ana.waitForTimeout(500);
+  // right below itself (top of the next card) is the same place: no gap, nothing changes
+  const next = (await card(todo, "Tarefa C").boundingBox())!;
+  await drag(ana, card(todo, "Tarefa B"), { x: next.x + next.width / 2, y: next.y + 6 }, async () => {
+    await ana.waitForTimeout(250);
+    await expect(openSlot(ana), "sem espaço logo abaixo do próprio cartão").toHaveCount(0);
+    await shot(ana, "quadro-04-mesmo-lugar-sem-espaco");
+  });
   await ana.waitForTimeout(500);
   expect(await order(todo, "a[data-labi-select-id]")).toEqual(["Tarefa D", "Tarefa B", "Tarefa C", "Tarefa A"]);
 
@@ -132,6 +143,15 @@ test("Lista: o mesmo arrastar com espaço animado", async ({ browser }) => {
   });
   await expect.poll(() => order(rows, 'a[id^="issue-"]')).toEqual(["Tarefa C", "Tarefa D", "Tarefa B", "Tarefa A"]);
   await shot(ana, "lista-02-depois-de-soltar");
+
+  // the case from the screenshot: a row over the top of the row right below it opens no gap
+  const below = (await row("Tarefa D").boundingBox())!;
+  await drag(ana, row("Tarefa C"), { x: below.x + below.width / 2, y: below.y + 6 }, async () => {
+    await ana.waitForTimeout(250);
+    await expect(openSlot(ana), "sem espaço logo abaixo da própria linha").toHaveCount(0);
+  });
+  await ana.waitForTimeout(500);
+  expect(await order(rows, 'a[id^="issue-"]')).toEqual(["Tarefa C", "Tarefa D", "Tarefa B", "Tarefa A"]);
 
   await api(ana, "patch", `/api/workspaces/${SLUG}/projects/${project.id}/user-properties/`, {
     display_filters: { layout: "kanban", group_by: "state", order_by: "sort_order" },

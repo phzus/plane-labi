@@ -72,6 +72,7 @@ export const KanbanIssueBlocksList = observer(function KanbanIssueBlocksList(pro
                 scrollableContainerRef={scrollableContainerRef}
                 isEpic={isEpic}
                 isLastChild={index === issueIds.length - 1}
+                previousIssueId={issueIds[index - 1]}
               />
             );
           })}

@@ -94,7 +94,7 @@ export const useGroupIssuesDragNDrop = (
       delete data[moduleKey];
     }
 
-    updateIssue && updateIssue(projectId, issueId, data).catch(() => setToast(errorToastProps));
+    if (updateIssue) updateIssue(projectId, issueId, data).catch(() => setToast(errorToastProps));
   };
 
   const handleOnDrop = async (source: GroupDropLocation, destination: GroupDropLocation) => {
@@ -105,6 +105,12 @@ export const useGroupIssuesDragNDrop = (
       destination.id === source.id
     )
       return;
+
+    // Labi modification: dropping right below itself keeps the same place, so nothing is saved
+    if (source.id && destination.id && !destination.canAddIssueBelow && destination.columnId === source.columnId) {
+      const ids = getIssueIds(destination.groupId, destination.subGroupId) ?? [];
+      if (ids.indexOf(destination.id) - 1 === ids.indexOf(source.id) && ids.indexOf(source.id) !== -1) return;
+    }
 
     await handleGroupDragDrop(
       source,
