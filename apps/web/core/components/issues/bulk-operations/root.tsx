@@ -6,7 +6,7 @@
 // Labi modification: bulk actions for the selected work items instead of the upgrade banner (see LABI-CHANGES.md)
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react";
-import { X } from "lucide-react";
+import { CircleDashed, X } from "lucide-react";
 import { useTranslation } from "@plane/i18n";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import type { TIssue } from "@plane/types";
@@ -87,7 +87,13 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
             projectId={projectId}
             buttonVariant="border-with-text"
             showDefaultState={false}
-            placeholder={t("labi_bulk.state")}
+            // the stock button reads "State"; an action label matches "Assign to" next to it
+            button={
+              <span className="flex h-5 items-center gap-1.5 rounded-sm border-[0.5px] border-strong px-1.5 text-11 text-secondary hover:bg-layer-transparent-hover">
+                <CircleDashed className="size-3" aria-hidden />
+                {t("labi_bulk.state")}
+              </span>
+            }
             disabled={isSaving}
           />
           <MemberDropdown
